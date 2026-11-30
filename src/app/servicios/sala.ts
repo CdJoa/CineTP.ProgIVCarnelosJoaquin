@@ -21,6 +21,19 @@ export const LETRAS_FILAS: string[] = [
 
 const STORAGE_KEY_PRECIOS = 'cinetp_precios_butacas';
 
+/** Tipo de butaca según la fila: J es la fila accesible y R, S y T son VIP (mails 12/02 y 10/03). */
+export function tipoFilaPorLetra(letra: string): TipoFila {
+  const fila = String(letra || '').trim().toUpperCase();
+  if (fila === 'J') return 'discapacitado';
+  if (fila === 'R' || fila === 'S' || fila === 'T') return 'vip';
+  return 'comun';
+}
+
+/** Tipo de una butaca a partir de su id (ej: "R-5" → 'vip'). */
+export function tipoButaca(asientoId: string): TipoFila {
+  return tipoFilaPorLetra(String(asientoId || '').split('-')[0]);
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -156,13 +169,7 @@ export class SalaService extends BaseSupabaseService<Sala> {
   }
 
   public generarFilas(): FilaSala[] {
-    return LETRAS_FILAS.map((letra, index) => {
-      let tipo: TipoFila =
-        letra === 'J' ? 'discapacitado' :
-        letra === 'R' || letra === 'S' || letra === 'T' ? 'vip' : 'comun';
-
-      return this.crearFila(letra, index + 1, tipo);
-    });
+    return LETRAS_FILAS.map((letra, index) => this.crearFila(letra, index + 1, tipoFilaPorLetra(letra)));
   }
 
   public crearFila(letra: string, numeroFila: number, tipo: TipoFila): FilaSala {

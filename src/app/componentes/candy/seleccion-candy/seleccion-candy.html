@@ -165,7 +165,7 @@
           <div class="asientos-tags">
             <span class="asientos-lbl">Butacas:</span>
             <div class="tags-row">
-              <span *ngFor="let asientoId of ctx.asientos" class="asiento-tag">{{ asientoId }}</span>
+              <span *ngFor="let asientoId of ctx.asientos" class="asiento-tag" [appTipoButaca]="asientoId">{{ asientoId }}</span>
             </div>
           </div>
         </div>

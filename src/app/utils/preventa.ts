@@ -10,16 +10,28 @@ export function fechaLocalIso(fecha: Date = new Date()): string {
 }
 
 /**
- * Una película está en preventa si el admin la activó y todavía no llegó su estreno.
- * El día del estreno ya se cobra el precio normal: no hace falta ningún proceso que la
- * "apague", el estado se calcula cada vez a partir de la fecha.
+ * El admin tildó la preventa y el estreno todavía no llegó. Puede faltar más de una semana:
+ * la preventa queda programada y empieza sola cuando abre la venta.
  */
-export function estaEnPreventa(
+export function preventaConfigurada(
   pelicula: Pick<Pelicula, 'preventaActiva' | 'fechaEstreno'> | null | undefined,
   ahora: Date = new Date()
 ): boolean {
   if (!pelicula?.preventaActiva || !pelicula.fechaEstreno) return false;
   return fechaLocalIso(ahora) < pelicula.fechaEstreno.slice(0, 10);
+}
+
+/**
+ * Una película está en preventa durante los 7 días previos al estreno (mail del 08/03:
+ * "abrir la venta 7 días antes del estreno con un precio especial de preventa").
+ * Antes de eso está en Próximamente; desde el estreno se cobra el precio normal.
+ * No hace falta ningún proceso que la prenda o la apague: se calcula con la fecha.
+ */
+export function estaEnPreventa(
+  pelicula: Pick<Pelicula, 'preventaActiva' | 'fechaEstreno'> | null | undefined,
+  ahora: Date = new Date()
+): boolean {
+  return preventaConfigurada(pelicula, ahora) && ventaHabilitada(pelicula, ahora);
 }
 
 /**
@@ -44,6 +56,22 @@ export function aperturaVenta(pelicula: Pick<Pelicula, 'fechaEstreno'> | null | 
   const apertura = new Date(`${pelicula.fechaEstreno.slice(0, 10)}T00:00:00`);
   apertura.setDate(apertura.getDate() - DIAS_PREVENTA);
   return fechaLocalIso(apertura);
+}
+
+/** Días de la preventa (YYYY-MM-DD): desde la apertura hasta el día anterior al estreno. */
+export interface RangoPreventa {
+  desde: string;
+  hasta: string;
+  estreno: string;
+}
+
+export function rangoPreventa(fechaEstreno: string | null | undefined): RangoPreventa | null {
+  const estreno = String(fechaEstreno || '').slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(estreno)) return null;
+  const hasta = new Date(`${estreno}T00:00:00`);
+  if (isNaN(hasta.getTime())) return null;
+  hasta.setDate(hasta.getDate() - 1);
+  return { desde: aperturaVenta({ fechaEstreno: estreno })!, hasta: fechaLocalIso(hasta), estreno };
 }
 
 /** Se pueden comprar entradas si ya se llegó a la apertura (o la película no tiene estreno cargado). */

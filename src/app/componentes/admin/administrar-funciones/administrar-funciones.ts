@@ -13,10 +13,11 @@ import { AdministrarBase } from '../administrar-base';
 import {
   aplicarPorcentaje,
   describirPorcentaje,
-  estaEnPreventa,
   fechaLocalIso,
   formatearFechaCorta,
+  preventaConfigurada,
   primerDiaFunciones,
+  rangoPreventa,
 } from '../../../utils/preventa';
 import {
   ESTADOS_FUNCION,
@@ -133,16 +134,18 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
 
   esPeliculaPreventa(peliculaId: string | undefined): boolean {
     if (!peliculaId) return false;
-    return estaEnPreventa(this.obtenerPelicula(peliculaId));
+    // Para el admin cuenta la preventa configurada, aunque todavía no haya abierto la venta.
+    return preventaConfigurada(this.obtenerPelicula(peliculaId));
   }
 
   /** Resumen de la preventa de la película para mostrar debajo del precio, o null si no tiene. */
   textoPreventa(peliculaId: string | undefined, precio: number | string | undefined): string | null {
     const pelicula = this.obtenerPelicula(peliculaId);
-    if (!pelicula || !estaEnPreventa(pelicula)) return null;
+    const rango = rangoPreventa(pelicula?.fechaEstreno);
+    if (!pelicula || !rango || !preventaConfigurada(pelicula)) return null;
     const pct = Number(pelicula.preventaPorcentaje || 0);
     const precioNormal = Number(precio || 0);
-    return `Película en preventa (${describirPorcentaje(pct)}) hasta el estreno, el ${formatearFechaCorta(pelicula.fechaEstreno)}: esta función se cobra $${aplicarPorcentaje(precioNormal, pct)} hasta esa fecha y después $${precioNormal}.`;
+    return `Película con preventa (${describirPorcentaje(pct)}) del ${formatearFechaCorta(rango.desde)} al ${formatearFechaCorta(rango.hasta)}: las entradas vendidas esos días se cobran $${aplicarPorcentaje(precioNormal, pct)} y desde el estreno (${formatearFechaCorta(rango.estreno)}) $${precioNormal}.`;
   }
 
   obtenerPelicula(peliculaId: string | undefined): Pelicula | undefined {
@@ -160,7 +163,7 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
     const pelicula = this.obtenerPelicula(peliculaId);
     const primerDia = this.fechaMinimaPelicula(peliculaId);
     if (!pelicula || primerDia <= this.minFechaActual) return null;
-    const preventa = estaEnPreventa(pelicula) ? ', hasta ese día corre la preventa' : '';
+    const preventa = preventaConfigurada(pelicula) ? ', hasta ese día corre la preventa' : '';
     return `Las funciones de esta película empiezan el ${formatearFechaCorta(primerDia)} (estreno${preventa}). No se pueden programar antes.`;
   }
 

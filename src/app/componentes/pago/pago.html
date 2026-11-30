@@ -86,7 +86,7 @@
               <div class="dato-bloque">
                 <span class="dato-label">BUTACAS ASIGNADAS ({{ c.asientos.length }})</span>
                 <div class="asientos-badges">
-                  <span *ngFor="let asiento of c.asientos" class="asiento-pill">{{ asiento }}</span>
+                  <span *ngFor="let asiento of c.asientos" class="asiento-pill" [appTipoButaca]="asiento">{{ asiento }}</span>
                 </div>
               </div>
             </div>

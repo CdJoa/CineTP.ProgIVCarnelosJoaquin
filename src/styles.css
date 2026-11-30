@@ -204,3 +204,23 @@ body::after {
     display: none;
   }
 }
+
+/* Butacas marcadas por la directiva appTipoButaca (mismos colores que el mapa de la sala) */
+.butaca-vip {
+  background: #b85700 !important;
+  color: #ffffff !important;
+}
+
+.butaca-vip::after {
+  content: ' · VIP';
+  font-weight: 800;
+}
+
+.butaca-accesible {
+  background: #1976d2 !important;
+  color: #ffffff !important;
+}
+
+.butaca-accesible::after {
+  content: ' · ♿';
+}

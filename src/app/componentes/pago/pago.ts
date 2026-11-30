@@ -5,11 +5,12 @@ import { ComprasService } from '../../servicios/compras';
 import { Auth } from '../../servicios/auth';
 import { Compra, CrearCompraDto } from '../../models/compra';
 import { CompraContexto } from '../candy/seleccion-candy/seleccion-candy';
+import { TipoButacaDirective } from '../../directivas/tipo-butaca.directive';
 
 @Component({
   selector: 'app-pago',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, TipoButacaDirective],
   templateUrl: './pago.html',
   styleUrl: './pago.css',
 })

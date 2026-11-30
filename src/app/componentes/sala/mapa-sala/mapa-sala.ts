@@ -96,8 +96,9 @@ export class MapaSalaComponent implements OnInit, OnDestroy {
       await this.authService.obtenerUsuario();
       const bloqueo = this.authService.motivoBloqueoPorEdad(pelicula?.restriccionEdad || 0);
       if (bloqueo) throw new Error(bloqueo);
+      // Si la venta todavía no abrió, solo puede entrar quien tenga una butaca
+      // ofrecida por la lista de espera (se verifica más abajo con tomarOferta).
       const ventaCerrada = this.ventaPreventaPipe.transform(pelicula);
-      if (ventaCerrada) throw new Error(ventaCerrada);
 
       this.funcion.set(funcion);
       const sala = await this.salaService.obtenerSalaPorId(funcion.salaId);
@@ -121,6 +122,11 @@ export class MapaSalaComponent implements OnInit, OnDestroy {
         } catch (error) {
           this.errorCompra.set(error instanceof Error ? error.message : 'No se pudo recuperar la butaca ofrecida.');
         }
+      }
+
+      if (ventaCerrada && !this.asientoOfertaListaEspera()) {
+        this.funcion.set(null);
+        throw new Error(ventaCerrada);
       }
 
       this.canalRealtime = this.asientosService.suscribir(funcionId, (estado, eliminado) => {

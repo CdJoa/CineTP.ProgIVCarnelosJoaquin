@@ -223,10 +223,10 @@
                 </div>
 
                 <span class="preventa-ayuda">
-                  @if (estrenoLegible) {
-                    La preventa dura hasta el estreno ({{ estrenoLegible }}): antes se venden entradas a este precio y desde ese día, cuando empiezan las funciones, se cobra el normal.
+                  @if (fechaEstreno?.value | rangoPreventa; as rango) {
+                    La preventa va del <strong>{{ rango.desde }}</strong> al <strong>{{ rango.hasta }}</strong>: en esos 7 días se venden entradas a este precio. Desde el estreno (<strong>{{ rango.estreno }}</strong>) se cobra el normal.
                   } @else {
-                    La preventa dura hasta la fecha de estreno: ese día empiezan las funciones y vuelve el precio normal.
+                    La preventa abre 7 días antes del estreno y dura hasta ese día: desde el estreno se cobra el precio normal.
                   }
                 </span>
               }

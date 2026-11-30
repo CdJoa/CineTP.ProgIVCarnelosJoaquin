@@ -67,6 +67,9 @@
       <button *ngIf="n.tipo === 'lista_espera'" type="button" class="btn-cartelera" (click)="abrirOfertaListaEspera(n)">
         Comprar la butaca ofrecida →
       </button>
+      <button *ngIf="n.tipo === 'alerta_estreno'" type="button" class="btn-cartelera" (click)="reubicarPorNotificacion(n)">
+        Ver funciones y comprar →
+      </button>
     </article>
   </section>
 
@@ -511,7 +514,7 @@
             <div class="compra-asientos-row">
               <span class="compra-asientos-lbl">Butacas:</span>
               <div class="compra-asientos-tags">
-                <span *ngFor="let a of c.asientos" class="asiento-badge">{{ a }}</span>
+                <span *ngFor="let a of c.asientos" class="asiento-badge" [appTipoButaca]="a">{{ a }}</span>
               </div>
             </div>
 

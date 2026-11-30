@@ -12,6 +12,7 @@ import { Resena } from '../../models/resena';
 import { PropuestaPelicula } from '../../models/propuesta';
 import { RatingEstrellas } from '../pelicula/rating-estrellas/rating-estrellas';
 import { HoverZoomDirective } from '../../directivas/hover-zoom.directive';
+import { TipoButacaDirective } from '../../directivas/tipo-butaca.directive';
 import { EntradaListaEspera, ListaEsperaService } from '../../servicios/lista-espera';
 import { ConvertidorPuntosComponent } from './convertidor-puntos/convertidor-puntos';
 
@@ -31,7 +32,7 @@ export interface PeliculaHistorial {
 @Component({
   selector: 'app-perfil',
   standalone: true,
-  imports: [CommonModule, RouterLink, FormsModule, RatingEstrellas, HoverZoomDirective, ConvertidorPuntosComponent],
+  imports: [CommonModule, RouterLink, FormsModule, RatingEstrellas, HoverZoomDirective, ConvertidorPuntosComponent, TipoButacaDirective],
   templateUrl: './perfil.html',
   styleUrl: './perfil.css',
 })

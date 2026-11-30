@@ -135,6 +135,21 @@
           [mostrarBoletosVendidos]="true"
           (seleccionar)="abrirDetalle($event)"
         ></app-carta-pelicula>
+        @if (puedeActivarAlerta(pelicula)) {
+          <button
+            type="button"
+            class="btn-alerta-estreno"
+            [class.activa]="alertasActivas().has(pelicula.id)"
+            [disabled]="procesandoAlerta() === pelicula.id"
+            [attr.aria-pressed]="alertasActivas().has(pelicula.id)"
+            (click)="alternarAlerta(pelicula)"
+          >
+            {{ alertasActivas().has(pelicula.id) ? '🔔 Te avisamos cuando abra la venta' : '🔕 Avisame cuando abra la venta' }}
+          </button>
+          @if (mensajeAlerta()[pelicula.id]) {
+            <p class="mensaje-alerta-estreno" role="alert">{{ mensajeAlerta()[pelicula.id] }}</p>
+          }
+        }
       </div>
     </div>
   </div>

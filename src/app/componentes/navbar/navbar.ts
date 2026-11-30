@@ -7,6 +7,7 @@ import { EmpleadoDirective } from '../../directivas/empleado.directive';
 import { AdminDirective } from '../../directivas/admin.directive';
 import { Notificacion, NotificacionesService } from '../../servicios/notificaciones';
 import { RolesAdminService } from '../../servicios/roles-admin';
+import { AlertasEstrenoService } from '../../servicios/alertas-estreno';
 
 @Component({
   selector: 'app-navbar',
@@ -19,6 +20,7 @@ export class Navbar implements OnDestroy {
   authService = inject(Auth);
   private notificacionesService = inject(NotificacionesService);
   rolesAdminService = inject(RolesAdminService);
+  private alertasEstreno = inject(AlertasEstrenoService);
   private router = inject(Router);
   notificaciones = signal<Notificacion[]>([]);
   mostrarNotificaciones = signal(false);
@@ -39,7 +41,8 @@ export class Navbar implements OnDestroy {
         this.canalNotificaciones = this.notificacionesService.suscribirCambios(usuario.id, () => {
           void this.cargarNotificaciones(usuario.id);
         });
-        void this.cargarNotificaciones(usuario.id);
+        // Primero genera los avisos de "Próximamente" que ya abrieron la venta, así aparecen en esta carga.
+        void this.alertasEstreno.procesarPendientes().then(() => this.cargarNotificaciones(usuario.id));
       } else {
         if (this.canalNotificaciones) {
           void this.authService.clienteSupabase.removeChannel(this.canalNotificaciones);

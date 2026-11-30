@@ -1159,3 +1159,38 @@
   border-color: var(--purple-border);
   color: var(--purple-text);
 }
+
+/* Alerta de "Próximamente": aviso cuando abre la venta */
+.btn-alerta-estreno {
+  width: 100%;
+  margin-top: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--warning-border, var(--border));
+  border-radius: 8px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 0.8125rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.btn-alerta-estreno:hover:not(:disabled) {
+  border-color: var(--warning);
+}
+
+.btn-alerta-estreno.activa {
+  background: var(--warning);
+  border-color: var(--warning);
+  color: var(--on-warning, #12201c);
+}
+
+.btn-alerta-estreno:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.mensaje-alerta-estreno {
+  margin: 0.35rem 0 0;
+  color: var(--danger-text);
+  font-size: 0.8125rem;
+}

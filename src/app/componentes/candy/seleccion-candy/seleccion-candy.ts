@@ -9,6 +9,7 @@ import { Auth } from '../../../servicios/auth';
 import { ProductoCandy, CategoriaCandy } from '../../../models/candy';
 import { Funcion } from '../../../models/funcion';
 import { Cupon } from '../../../models/cupon';
+import { TipoButacaDirective } from '../../../directivas/tipo-butaca.directive';
 
 export interface CompraContexto {
   funcionId: string;
@@ -34,7 +35,7 @@ export interface CompraContexto {
 @Component({
   selector: 'app-seleccion-candy',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TipoButacaDirective],
   templateUrl: './seleccion-candy.html',
   styleUrl: './seleccion-candy.css',
 })

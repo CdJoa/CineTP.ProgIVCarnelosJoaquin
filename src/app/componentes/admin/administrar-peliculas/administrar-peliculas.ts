@@ -15,13 +15,13 @@ import {
   aplicarPorcentaje,
   describirPorcentaje,
   fechaLocalIso,
-  formatearFechaCorta,
 } from '../../../utils/preventa';
+import { RangoPreventaPipe } from '../../../pipes/rango-preventa.pipe';
 
 @Component({
   selector: 'app-administrar-peliculas',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, CartaPelicula, SelectorFecha],
+  imports: [CommonModule, ReactiveFormsModule, CartaPelicula, SelectorFecha, RangoPreventaPipe],
   templateUrl: './administrar-peliculas.html',
   styleUrl: './administrar-peliculas.css',
 })
@@ -70,12 +70,6 @@ export class AdministrarPeliculas extends AdministrarBase<Pelicula> implements O
 
   get precioEjemploPreventa(): number {
     return aplicarPorcentaje(this.precioEjemplo, Number(this.preventaPorcentaje?.value || 0));
-  }
-
-  /** Fecha de estreno en DD/MM/AAAA (o vacío si todavía no es válida). */
-  get estrenoLegible(): string {
-    const valor = String(this.fechaEstreno?.value || '').slice(0, 10);
-    return /^\d{4}-\d{2}-\d{2}$/.test(valor) ? formatearFechaCorta(valor) : '';
   }
 
   get errorEstreno(): string | null {

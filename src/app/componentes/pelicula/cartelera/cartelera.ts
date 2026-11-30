@@ -13,6 +13,7 @@ import { ResenasService } from '../../../servicios/resenas';
 import { Auth } from '../../../servicios/auth';
 import { SalaService } from '../../../servicios/sala';
 import { EntradaListaEspera, ListaEsperaService } from '../../../servicios/lista-espera';
+import { AlertasEstrenoService } from '../../../servicios/alertas-estreno';
 import { CartaPelicula } from '../carta-pelicula/carta-pelicula';
 import { RatingEstrellas } from '../rating-estrellas/rating-estrellas';
 import { InsertarComentarioDirective } from '../../../directivas/insertar-comentario.directive';
@@ -43,6 +44,12 @@ export class CarteleraComponent implements OnInit, OnDestroy {
   private authService = inject(Auth);
   private salaService = inject(SalaService);
   private listaEsperaService = inject(ListaEsperaService);
+  private alertasEstreno = inject(AlertasEstrenoService);
+
+  // Alertas de "Próximamente": películas para las que el usuario pidió aviso de apertura de venta
+  alertasActivas = signal<Set<string>>(new Set());
+  procesandoAlerta = signal<string | null>(null);
+  mensajeAlerta = signal<Record<string, string>>({});
 
   get usuarioActual() {
     return this.authService.usuarioActual();
@@ -98,6 +105,7 @@ export class CarteleraComponent implements OnInit, OnDestroy {
       this.cargarPeliculas(),
       this.cargarFunciones(),
       this.cargarResumenesRating(),
+      this.cargarMisAlertas(),
     ]);
     const peliculaReubicarId = this.router.parseUrl(this.router.url).queryParams['reubicar'];
     if (peliculaReubicarId) {
@@ -407,6 +415,56 @@ export class CarteleraComponent implements OnInit, OnDestroy {
       .sort((a, b) => a.fechaEstreno.localeCompare(b.fechaEstreno));
   }
 
+  /** Solo tiene sentido pedir aviso si la venta todavía no abrió (los empleados y el admin no compran). */
+  puedeActivarAlerta(pelicula: Pelicula): boolean {
+    const rol = this.authService.usuarioActual()?.rol;
+    return !ventaHabilitada(pelicula) && rol !== 'empleado' && rol !== 'admin';
+  }
+
+  private async cargarMisAlertas(): Promise<void> {
+    const usuario = await this.authService.obtenerUsuario().catch(() => null);
+    if (!usuario || usuario.rol !== 'cliente') return;
+    try {
+      this.alertasActivas.set(await this.alertasEstreno.obtenerMisAlertas(usuario.id));
+    } catch (error) {
+      console.warn('No se pudieron cargar las alertas de estreno:', error);
+    }
+  }
+
+  /** Activa o desactiva el aviso de apertura de venta. Sin sesión, manda al login. */
+  async alternarAlerta(pelicula: Pelicula): Promise<void> {
+    if (this.procesandoAlerta()) return;
+    const usuario = await this.authService.obtenerUsuario();
+    if (!usuario) {
+      await this.router.navigate(['/login'], { queryParams: { returnUrl: this.router.url } });
+      return;
+    }
+
+    const activa = this.alertasActivas().has(pelicula.id);
+    this.procesandoAlerta.set(pelicula.id);
+    this.mensajeAlerta.update((actual) => ({ ...actual, [pelicula.id]: '' }));
+    try {
+      if (activa) {
+        await this.alertasEstreno.desactivar(usuario.id, pelicula.id);
+      } else {
+        await this.alertasEstreno.activar(usuario.id, pelicula.id);
+      }
+      this.alertasActivas.update((actual) => {
+        const nuevas = new Set(actual);
+        if (activa) nuevas.delete(pelicula.id);
+        else nuevas.add(pelicula.id);
+        return nuevas;
+      });
+    } catch (error) {
+      this.mensajeAlerta.update((actual) => ({
+        ...actual,
+        [pelicula.id]: error instanceof Error ? error.message : 'No se pudo guardar la alerta.',
+      }));
+    } finally {
+      this.procesandoAlerta.set(null);
+    }
+  }
+
   esPeliculaPreventa(peliculaId: string): boolean {
     const p = this.peliculas().find((x) => x.id === peliculaId);
     // Preventa configurada por el admin: termina sola al llegar a la fecha de fin.
@@ -536,7 +594,9 @@ export class CarteleraComponent implements OnInit, OnDestroy {
   irASala(funcion: Funcion): void {
     const pelicula = this.peliculaSeleccionada();
     if (pelicula && this.bloqueoPorEdad(pelicula)) return;
-    if (pelicula && !ventaHabilitada(pelicula)) return;
+    // Una oferta de la lista de espera habilita la compra aunque la venta general no haya abierto.
+    const tieneOferta = this.entradasListaEspera()[funcion.id]?.estado === 'ofrecida';
+    if (pelicula && !ventaHabilitada(pelicula) && !tieneOferta) return;
 
     this.router.navigate(['/sala'], { queryParams: { funcionId: funcion.id, salaId: funcion.salaId } });
   }
