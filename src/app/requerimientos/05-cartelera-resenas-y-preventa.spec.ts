@@ -12,6 +12,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ResenasService } from '../servicios/resenas';
 import { AlertasEstrenoService } from '../servicios/alertas-estreno';
 import { FuncionesService } from '../servicios/funciones';
+import { PeliculasService } from '../servicios/peliculas';
 import { Pelicula } from '../models/pelicula';
 import { Compra } from '../models/compra';
 import { CarteleraComponent } from '../componentes/pelicula/cartelera/cartelera';
@@ -21,8 +22,11 @@ import { VentaPreventaPipe } from '../pipes/venta-preventa.pipe';
 import { RangoPreventaPipe } from '../pipes/rango-preventa.pipe';
 import { crearFormularioPelicula } from '../validators/pelicula';
 import {
-  aperturaVenta, aplicarPorcentaje, DIAS_PREVENTA, estaEnPreventa, precioVigente, preventaConfigurada, ventaHabilitada,
+  aperturaVenta, aperturaVentaFuncion, aplicarPorcentaje, DIAS_PREVENTA, estaEnPreventa, precioVigente,
+  preventaConfigurada, ventaFuncionHabilitada, ventaHabilitada,
 } from '../utils/preventa';
+import { VentaFuncionPipe } from '../pipes/venta-funcion.pipe';
+import { MapaSalaComponent } from '../componentes/sala/mapa-sala/mapa-sala';
 import { configurarTestBed, diaRelativo, loguear, SupabaseFake } from '../../testing/supabase-fake';
 
 const rutaVacia = { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: new Map(), queryParams: {} } } };
@@ -154,6 +158,100 @@ describe('Cartelera, reseñas y preventa', () => {
     });
 
     // No hay en el código una alerta "avisame cuando salgan las entradas" para Próximamente.
+    describe('checkbox "Próximamente" del admin', () => {
+      const anunciada = (parcial: Partial<Pelicula> = {}) =>
+        pelicula({ id: 'nueva', fechaEstreno: diaRelativo(40), proximamente: true, ...parcial });
+
+      it('aparece solo en Próximamente, nunca en la cartelera ni en el top 3', () => {
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        cartelera.peliculas.set([anunciada({ boletosVendidos: 999 }), pelicula({ id: 'normal' })]);
+        expect(cartelera.peliculasProximamente.map((p) => p.id)).toEqual(['nueva']);
+        expect(cartelera.topTresVendidas.map((p) => p.id)).toEqual(['normal']);
+        cartelera.filtroTipo.set('todas');
+        expect(cartelera.peliculasFiltradas.map((p) => p.id)).toEqual(['normal']);
+      });
+
+      it('no figura en preventa aunque tenga la preventa tildada', () => {
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        cartelera.peliculas.set([anunciada({ preventaActiva: true, fechaEstreno: diaRelativo(3) })]);
+        expect(cartelera.esPeliculaPreventa('nueva')).toBe(false);
+      });
+
+      it('ofrece la alerta "cuando inicie la preventa"', async () => {
+        await loguear({ rol: 'cliente' });
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        expect(cartelera.puedeActivarAlerta(anunciada())).toBe(true);
+        expect(cartelera.textoAlerta(anunciada())).toBe('🔕 Avisame cuando inicie la preventa');
+        expect(cartelera.textoAlerta(pelicula({ fechaEstreno: diaRelativo(20) }))).toBe('🔕 Avisame cuando abra la venta');
+      });
+
+      it('el formulario exige un estreno tentativo a futuro', () => {
+        const form = crearFormularioPelicula(new FormBuilder());
+        form.patchValue({ proximamente: true, fechaEstreno: diaRelativo(-1) });
+        expect(form.hasError('preventaEstrenoPasado')).toBe(true);
+        form.patchValue({ fechaEstreno: diaRelativo(30) });
+        expect(form.hasError('preventaEstrenoPasado')).toBe(false);
+      });
+
+      function prepararAnunciada(parcial: Record<string, any> = {}) {
+        fake.tabla('peliculas').push({
+          id: 'p1', titulo: 'Anunciada', duracion: 100, fecha_estreno: diaRelativo(5), activa: true,
+          proximamente: true, preventa_activa: false, preventa_porcentaje: 0, ...parcial,
+        });
+        fake.tabla('salas').push({ id: 's1', nombre: 'Sala 1', formato: '2D', activa: true });
+      }
+      const inicio = (dias: number) => new Date(`${diaRelativo(dias)}T18:00:00`).toISOString();
+
+      it('al crearle la primera función pasa sola a preventa y el estreno es el día de esa función', async () => {
+        prepararAnunciada();
+        await TestBed.inject(FuncionesService).crearFuncionConValidacion(
+          { peliculaId: 'p1', salaId: 's1', inicio: inicio(20), precio: 5000 }, 100
+        );
+        expect(fake.tabla('peliculas')[0]).toMatchObject({ proximamente: false, preventa_activa: true, fecha_estreno: diaRelativo(20) });
+      });
+
+      it('respeta el % de preventa que eligió el admin', async () => {
+        prepararAnunciada({ preventa_activa: true, preventa_porcentaje: -20 });
+        await TestBed.inject(FuncionesService).crearFuncionConValidacion(
+          { peliculaId: 'p1', salaId: 's1', inicio: inicio(20), precio: 5000 }, 100
+        );
+        expect(fake.tabla('peliculas')[0]).toMatchObject({ preventa_activa: true, preventa_porcentaje: -20 });
+      });
+
+      it('sin % de preventa, la preventa cobra el precio normal', () => {
+        const p = pelicula({ fechaEstreno: diaRelativo(5), preventaActiva: true, preventaPorcentaje: 0 });
+        expect(estaEnPreventa(p)).toBe(true);
+        expect(precioVigente(5000, p)).toBe(5000);
+      });
+
+      it('la preventa abre 7 días antes de la primera función', async () => {
+        prepararAnunciada();
+        await TestBed.inject(FuncionesService).crearFuncionConValidacion(
+          { peliculaId: 'p1', salaId: 's1', inicio: inicio(20), precio: 5000 }, 100
+        );
+        const [actualizada] = await TestBed.inject(PeliculasService).obtenerPeliculas();
+        const dia = (n: number) => new Date(Date.now() + n * 24 * 3600_000);
+        expect(estaEnPreventa(actualizada, dia(12))).toBe(false);
+        expect(estaEnPreventa(actualizada, dia(13))).toBe(true);
+      });
+
+      it('una película normal no cambia al crearle funciones', async () => {
+        prepararAnunciada({ proximamente: false, fecha_estreno: diaRelativo(-10) });
+        await TestBed.inject(FuncionesService).crearFuncionConValidacion(
+          { peliculaId: 'p1', salaId: 's1', inicio: inicio(3), precio: 5000 }, 100
+        );
+        expect(fake.tabla('peliculas')[0]).toMatchObject({ proximamente: false, preventa_activa: false, fecha_estreno: diaRelativo(-10) });
+      });
+
+      it('también pasa a preventa con la generación automática de funciones', async () => {
+        prepararAnunciada();
+        await TestBed.inject(FuncionesService).generarFuncionesAutomaticas({
+          peliculaId: 'p1', fechaInicio: diaRelativo(15), fechaFin: diaRelativo(16), turnos: ['noche'], prioridad: 'baja', precio: 5000,
+        });
+        expect(fake.tabla('peliculas')[0]).toMatchObject({ proximamente: false, preventa_activa: true, fecha_estreno: diaRelativo(15) });
+      });
+    });
+
     describe('alerta de apertura de venta', () => {
       const futura = () => pelicula({ id: 'futura', fechaEstreno: diaRelativo(20) });
 
@@ -341,6 +439,66 @@ describe('Cartelera, reseñas y preventa', () => {
         fake.tabla('funciones').push({ id: 'f1', pelicula_id: 'p1', inicio: `${diaRelativo(20)}T18:00:00`, precio: 5000, estado: 'programada' });
         const [f] = await TestBed.inject(FuncionesService).obtenerFuncionesCompleta();
         expect(f).toMatchObject({ enPreventa: false, precioVigente: 5000 });
+      });
+    });
+
+    describe('la venta de cada función abre 7 días antes de esa función', () => {
+      const funcionEn = (dias: number) => `${diaRelativo(dias)}T18:00:00`;
+
+      it('una función a 7 días ya se puede comprar; una a 8 días todavía no', () => {
+        expect(ventaFuncionHabilitada(funcionEn(7))).toBe(true);
+        expect(ventaFuncionHabilitada(funcionEn(8))).toBe(false);
+      });
+
+      it('aunque la película ya esté en cartelera, sus funciones lejanas no se venden', () => {
+        const estrenada = pelicula({ fechaEstreno: diaRelativo(-30) });
+        expect(ventaFuncionHabilitada(funcionEn(3), estrenada)).toBe(true);
+        expect(ventaFuncionHabilitada(funcionEn(15), estrenada)).toBe(false);
+      });
+
+      it('el caso de la captura: estreno mañana y función en 9 días → todavía no', () => {
+        const avengers = pelicula({ fechaEstreno: diaRelativo(1) });
+        expect(ventaHabilitada(avengers)).toBe(true);
+        expect(ventaFuncionHabilitada(funcionEn(9), avengers)).toBe(false);
+      });
+
+      it('el botón de la función dice desde cuándo se vende', () => {
+        const pipe = new VentaFuncionPipe();
+        const apertura = aperturaVentaFuncion(funcionEn(9))!;
+        expect(apertura).toBe(diaRelativo(2));
+        expect(pipe.transform({ inicio: funcionEn(9) })).toBe(`🗓️ Venta desde el ${apertura.slice(8, 10)}/${apertura.slice(5, 7)}`);
+        expect(pipe.transform({ inicio: funcionEn(2) })).toBeNull();
+      });
+
+      it('el panel de funciones avisa que la venta abre 1 semana antes de cada función', () => {
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        cartelera.peliculaSeleccionada.set(pelicula({ id: 'p', fechaEstreno: diaRelativo(-30) }));
+        cartelera.funciones.set([{ id: 'cerca', peliculaId: 'p', inicio: funcionEn(2), precio: 5000, estado: 'programada' }]);
+        expect(cartelera.hayFuncionesSinVenta).toBe(false);
+        cartelera.funciones.update((lista) => [...lista, { id: 'lejos', peliculaId: 'p', inicio: funcionEn(12), precio: 5000, estado: 'programada' }]);
+        expect(cartelera.hayFuncionesSinVenta).toBe(true);
+      });
+
+      it('desde la cartelera no se puede ir a comprar una función que todavía no está a la venta', () => {
+        const navegar = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        cartelera.peliculaSeleccionada.set(pelicula({ fechaEstreno: diaRelativo(-30) }));
+        cartelera.irASala({ id: 'lejana', peliculaId: 'p', salaId: 's', inicio: funcionEn(15), precio: 5000, estado: 'programada' });
+        expect(navegar).not.toHaveBeenCalled();
+        cartelera.irASala({ id: 'cercana', peliculaId: 'p', salaId: 's', inicio: funcionEn(2), precio: 5000, estado: 'programada' });
+        expect(navegar).toHaveBeenCalledWith(['/sala'], { queryParams: { funcionId: 'cercana', salaId: 's' } });
+      });
+
+      it('entrando por URL a la sala de una función lejana se muestra desde cuándo se vende', async () => {
+        await loguear();
+        fake.tabla('peliculas').push({ id: 'p1', titulo: 'X', duracion: 100, fecha_estreno: diaRelativo(-30), restriccion_edad: 0, activa: true });
+        fake.tabla('salas').push({ id: 's1', nombre: 'Sala 1', formato: '2D', activa: true });
+        fake.tabla('funciones').push({ id: 'f1', pelicula_id: 'p1', sala_id: 's1', inicio: funcionEn(15), precio: 5000, estado: 'programada' });
+        fake.rpcs['tomar_oferta_lista_espera'] = () => null;
+        const sala = TestBed.runInInjectionContext(() => new MapaSalaComponent());
+        await sala['cargarFuncionCompra']('f1');
+        expect(sala.errorCompra()).toMatch(/se venden desde el .* \(7 días antes de la función\)/);
+        expect(sala.funcion()).toBeNull();
       });
     });
 

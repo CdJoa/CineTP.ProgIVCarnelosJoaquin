@@ -14,7 +14,8 @@ export const fechaIsoValidator: ValidatorFn = (control: AbstractControl): Valida
  * el día del estreno empiezan las funciones y vuelve el precio normal.
  */
 export const preventaValidator: ValidatorFn = (grupo: AbstractControl): ValidationErrors | null => {
-  if (!grupo.get('preventaActiva')?.value) return null;
+  // Próximamente también necesita un estreno (tentativo) a futuro: todavía no se estrenó.
+  if (!grupo.get('preventaActiva')?.value && !grupo.get('proximamente')?.value) return null;
   const estreno = String(grupo.get('fechaEstreno')?.value || '').slice(0, 10);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(estreno)) return null; // ya lo marca el validador del campo
   if (estreno <= fechaLocalIso()) return { preventaEstrenoPasado: true };
@@ -59,6 +60,7 @@ export function crearFormularioPelicula(fb: FormBuilder): FormGroup {
     boletosVendidos: [0],
     preventaActiva: [false],
     preventaPorcentaje: [0, [Validators.min(PREVENTA_PORCENTAJE_MIN), Validators.max(PREVENTA_PORCENTAJE_MAX)]],
+    proximamente: [false],
   }, { validators: preventaValidator });
 }
 

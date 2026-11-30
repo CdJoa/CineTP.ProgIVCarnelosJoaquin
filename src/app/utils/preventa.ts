@@ -83,6 +83,30 @@ export function ventaHabilitada(
   return !apertura || fechaLocalIso(ahora) >= apertura;
 }
 
+/**
+ * Día en que abre la venta de una función (YYYY-MM-DD): 7 días antes del día de la función.
+ * Como ninguna función es anterior al estreno, esto también respeta la apertura de la película.
+ */
+export function aperturaVentaFuncion(inicioFuncion: string | null | undefined): string | null {
+  if (!inicioFuncion) return null;
+  const apertura = new Date(inicioFuncion);
+  if (isNaN(apertura.getTime())) return null;
+  apertura.setHours(0, 0, 0, 0);
+  apertura.setDate(apertura.getDate() - DIAS_PREVENTA);
+  return fechaLocalIso(apertura);
+}
+
+/** Se pueden comprar entradas de esta función: faltan 7 días o menos y la película ya abrió la venta. */
+export function ventaFuncionHabilitada(
+  inicioFuncion: string | null | undefined,
+  pelicula?: Pick<Pelicula, 'fechaEstreno'> | null,
+  ahora: Date = new Date()
+): boolean {
+  const apertura = aperturaVentaFuncion(inicioFuncion);
+  const funcionAbierta = !apertura || fechaLocalIso(ahora) >= apertura;
+  return funcionAbierta && ventaHabilitada(pelicula, ahora);
+}
+
 /** YYYY-MM-DD → DD/MM/AAAA */
 export function formatearFechaCorta(fechaIso: string): string {
   const [anio, mes, dia] = fechaIso.slice(0, 10).split('-');

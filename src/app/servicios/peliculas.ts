@@ -25,6 +25,7 @@ export class PeliculasService extends BaseSupabaseService<Pelicula> {
       activa: true,
       preventa_activa: Boolean(datos.preventaActiva),
       preventa_porcentaje: Number(datos.preventaPorcentaje || 0),
+      proximamente: Boolean(datos.proximamente),
     });
 
     void this.auditoriaService.registrar(
@@ -77,6 +78,7 @@ export class PeliculasService extends BaseSupabaseService<Pelicula> {
       payload['preventaActiva'] = Boolean(datos.preventaActiva);
       payload['preventaPorcentaje'] = Number(datos.preventaPorcentaje || 0);
     }
+    if (datos.proximamente !== undefined) payload['proximamente'] = Boolean(datos.proximamente);
 
     const anterior = datos.preventaActiva !== undefined ? await this.obtenerPorId(id) : null;
 
@@ -102,6 +104,28 @@ export class PeliculasService extends BaseSupabaseService<Pelicula> {
     }
 
     return res;
+  }
+
+  /**
+   * Una película de "Próximamente" recibió su primera función: pasa a preventa. Su estreno
+   * pasa a ser el día de esa función, así la preventa corre los 7 días previos (con el % que
+   * haya configurado el admin; sin %, se cobra el precio normal) y las alertas avisan ese día.
+   */
+  async pasarAPreventa(pelicula: Pelicula, fechaPrimeraFuncion: string): Promise<Pelicula> {
+    const estreno = fechaPrimeraFuncion > (pelicula.fechaEstreno || '').slice(0, 10)
+      ? fechaPrimeraFuncion
+      : pelicula.fechaEstreno.slice(0, 10);
+    const actualizada = await this.actualizar(pelicula.id, {
+      proximamente: false,
+      preventa_activa: true,
+      fecha_estreno: estreno,
+    });
+    this.notificarCanalLocal(actualizada);
+    void this.auditoriaService.registrar(
+      'pelicula_editada',
+      `Película "${actualizada.titulo}" pasó de Próximamente a preventa: estreno el ${estreno}, preventa ${Number(actualizada.preventaPorcentaje || 0)}%`
+    );
+    return actualizada;
   }
 
   async incrementarBoletosVendidos(peliculaId: string, cantidad: number): Promise<void> {
@@ -182,6 +206,7 @@ export class PeliculasService extends BaseSupabaseService<Pelicula> {
       idioma: data['idioma'],
       preventaActiva: Boolean(data['preventa_activa']),
       preventaPorcentaje: Number(data['preventa_porcentaje'] || 0),
+      proximamente: Boolean(data['proximamente']),
     };
   }
 }

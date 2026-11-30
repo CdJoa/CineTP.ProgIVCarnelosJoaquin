@@ -32,10 +32,13 @@ export interface Pelicula {
   creadoEn?: string;
   formato?: Formato;
   idioma?: Idioma;
-  // Preventa: mientras esté activa y no haya llegado `fechaEstreno`, el precio de cada
-  // función se ajusta por `preventaPorcentaje` (-50 a +50). Desde el estreno vuelve al normal.
+  // Preventa: durante los 7 días previos al estreno el precio de cada función se ajusta
+  // por `preventaPorcentaje` (-50 a +50). Desde el estreno vuelve al normal.
   preventaActiva?: boolean;
   preventaPorcentaje?: number;
+  // Próximamente: anunciada sin funciones todavía (solo el botón de alerta). Al crearle la
+  // primera función pasa sola a preventa y su estreno pasa a ser el día de esa función.
+  proximamente?: boolean;
 }
 
 export interface CrearPeliculaDto {
@@ -53,4 +56,5 @@ export interface CrearPeliculaDto {
   idioma?: Idioma;
   preventaActiva?: boolean;
   preventaPorcentaje?: number;
+  proximamente?: boolean;
 }

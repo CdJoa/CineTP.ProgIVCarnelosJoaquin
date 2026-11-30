@@ -11,6 +11,7 @@ import { AsientosRealtimeService, EstadoAsientoFuncion } from '../../../servicio
 import { Auth } from '../../../servicios/auth';
 import { ListaEsperaService } from '../../../servicios/lista-espera';
 import { VentaPreventaPipe } from '../../../pipes/venta-preventa.pipe';
+import { aperturaVentaFuncion, formatearFechaCorta, ventaFuncionHabilitada } from '../../../utils/preventa';
 
 @Component({
   selector: 'app-mapa-sala',
@@ -98,7 +99,13 @@ export class MapaSalaComponent implements OnInit, OnDestroy {
       if (bloqueo) throw new Error(bloqueo);
       // Si la venta todavía no abrió, solo puede entrar quien tenga una butaca
       // ofrecida por la lista de espera (se verifica más abajo con tomarOferta).
-      const ventaCerrada = this.ventaPreventaPipe.transform(pelicula);
+      // La venta abre 7 días antes del estreno y, además, 7 días antes de cada función.
+      const aperturaFuncion = aperturaVentaFuncion(funcion.inicio);
+      const ventaCerrada =
+        this.ventaPreventaPipe.transform(pelicula) ??
+        (ventaFuncionHabilitada(funcion.inicio) || !aperturaFuncion
+          ? null
+          : `🗓️ Las entradas de esta función se venden desde el ${formatearFechaCorta(aperturaFuncion)} (7 días antes de la función).`);
 
       this.funcion.set(funcion);
       const sala = await this.salaService.obtenerSalaPorId(funcion.salaId);

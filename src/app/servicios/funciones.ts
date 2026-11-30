@@ -216,7 +216,34 @@ export class FuncionesService extends BaseSupabaseService<Funcion> {
       'funcion_creada',
       `Función de ${this.describirFuncion(creada)} (${creada.formato}, ${creada.idioma}) a $${creada.precio}`
     );
+    await this.lanzarPreventaSiProximamente(dto.peliculaId);
     return creada;
+  }
+
+  /**
+   * Si la película estaba en "Próximamente", con su primera función pasa sola a preventa:
+   * su estreno pasa a ser el día de la primera función. No interrumpe la creación si falla.
+   */
+  private async lanzarPreventaSiProximamente(peliculaId: string | undefined): Promise<void> {
+    if (!peliculaId) return;
+    try {
+      const pelicula = await this.peliculasService.obtenerPorId(peliculaId);
+      if (!pelicula?.proximamente) return;
+
+      const { data, error } = await this.supabase
+        .from(this.nombreTabla)
+        .select('inicio')
+        .eq('pelicula_id', peliculaId)
+        .eq('estado', 'programada')
+        .order('inicio', { ascending: true })
+        .limit(1);
+      const primera = data?.[0]?.['inicio'];
+      if (error || !primera) return;
+
+      await this.peliculasService.pasarAPreventa(pelicula, fechaLocalIso(new Date(primera)));
+    } catch (err) {
+      console.warn('No se pudo pasar la película de Próximamente a preventa:', err);
+    }
   }
 
   async actualizarFuncionConValidacion(
@@ -539,6 +566,7 @@ export class FuncionesService extends BaseSupabaseService<Funcion> {
       'funcion_creada',
       `Generación automática: ${funcionesGeneradasPayload.length} funciones de "${pelicula.titulo}" a $${precioAplicar}`
     );
+    await this.lanzarPreventaSiProximamente(opciones.peliculaId);
 
     return this.obtenerFuncionesCompleta();
   }

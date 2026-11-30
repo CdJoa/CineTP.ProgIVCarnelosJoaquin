@@ -52,6 +52,7 @@ export class AdministrarPeliculas extends AdministrarBase<Pelicula> implements O
   get enCartelera() { return this.editForm.get('enCartelera'); }
   get boletosVendidos() { return this.editForm.get('boletosVendidos'); }
   get preventaActiva() { return this.editForm.get('preventaActiva'); }
+  get proximamente() { return this.editForm.get('proximamente'); }
   get preventaPorcentaje() { return this.editForm.get('preventaPorcentaje'); }
 
   private salaService = inject(SalaService);
@@ -79,7 +80,7 @@ export class AdministrarPeliculas extends AdministrarBase<Pelicula> implements O
       return 'La fecha no es válida.';
     }
     if (this.editForm.errors?.['preventaEstrenoPasado']) {
-      return 'Para usar preventa, el estreno tiene que ser una fecha futura.';
+      return 'Para usar preventa o Próximamente, el estreno tiene que ser una fecha futura.';
     }
     return null;
   }
@@ -135,6 +136,7 @@ export class AdministrarPeliculas extends AdministrarBase<Pelicula> implements O
       boletosVendidos: pelicula.boletosVendidos || 0,
       preventaActiva: Boolean(pelicula.preventaActiva),
       preventaPorcentaje: Number(pelicula.preventaPorcentaje || 0),
+      proximamente: Boolean(pelicula.proximamente),
     };
   }
 
@@ -152,6 +154,7 @@ export class AdministrarPeliculas extends AdministrarBase<Pelicula> implements O
       boletosVendidos: 0,
       preventaActiva: false,
       preventaPorcentaje: 0,
+      proximamente: false,
     });
   }
 

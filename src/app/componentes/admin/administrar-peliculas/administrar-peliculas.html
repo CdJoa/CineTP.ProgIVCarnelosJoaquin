@@ -185,6 +185,24 @@
               </div>
             </div>
 
+            <!-- Próximamente -->
+            <div class="preventa-box" [class.activa]="proximamente?.value">
+              <label class="check-label">
+                <input type="checkbox" formControlName="proximamente" />
+                ✨ Próximamente (todavía sin funciones)
+              </label>
+              @if (proximamente?.value) {
+                <span class="preventa-ayuda">
+                  Se muestra en Próximamente sin funciones, con el botón "Avisame cuando inicie la preventa".
+                  Cuando le crees la primera función pasa sola a preventa: el estreno pasa a ser el día de esa función,
+                  la preventa abre 7 días antes y se avisa a los que activaron la alerta.
+                  @if (!preventaActiva?.value) {
+                    Si no tildás la preventa de abajo, se vende al precio normal.
+                  }
+                </span>
+              }
+            </div>
+
             <!-- Preventa -->
             <div class="preventa-box" [class.activa]="preventaActiva?.value">
               <label class="check-label">

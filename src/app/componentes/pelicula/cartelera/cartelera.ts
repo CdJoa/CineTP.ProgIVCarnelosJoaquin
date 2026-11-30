@@ -17,8 +17,9 @@ import { AlertasEstrenoService } from '../../../servicios/alertas-estreno';
 import { CartaPelicula } from '../carta-pelicula/carta-pelicula';
 import { RatingEstrellas } from '../rating-estrellas/rating-estrellas';
 import { InsertarComentarioDirective } from '../../../directivas/insertar-comentario.directive';
-import { estaEnPreventa, ventaHabilitada } from '../../../utils/preventa';
+import { estaEnPreventa, ventaFuncionHabilitada, ventaHabilitada } from '../../../utils/preventa';
 import { VentaPreventaPipe } from '../../../pipes/venta-preventa.pipe';
+import { VentaFuncionPipe } from '../../../pipes/venta-funcion.pipe';
 
 @Component({
   selector: 'app-cartelera',
@@ -31,6 +32,7 @@ import { VentaPreventaPipe } from '../../../pipes/venta-preventa.pipe';
     RatingEstrellas,
     InsertarComentarioDirective,
     VentaPreventaPipe,
+    VentaFuncionPipe,
   ],
   templateUrl: './cartelera.html',
   styleUrl: './cartelera.css',
@@ -403,22 +405,29 @@ export class CarteleraComponent implements OnInit, OnDestroy {
 
   get topTresVendidas(): Pelicula[] {
     return [...this.peliculas()]
-      .filter((p) => p.activa !== false && p.enCartelera !== false && !this.esPeliculaPreventa(p.id))
+      .filter((p) => p.activa !== false && p.enCartelera !== false && !p.proximamente && !this.esPeliculaPreventa(p.id))
       .sort((a, b) => (b.boletosVendidos || 0) - (a.boletosVendidos || 0))
       .slice(0, 3);
   }
 
+  /** Marcadas como Próximamente por el admin, o con el estreno todavía a futuro (y sin preventa abierta). */
   get peliculasProximamente(): Pelicula[] {
     const hoyStr = this.obtenerFechaLocalKey(new Date());
     return this.peliculas()
-      .filter((p) => p.activa !== false && p.fechaEstreno && p.fechaEstreno > hoyStr && !this.esPeliculaPreventa(p.id))
-      .sort((a, b) => a.fechaEstreno.localeCompare(b.fechaEstreno));
+      .filter((p) => p.activa !== false && (p.proximamente || (p.fechaEstreno && p.fechaEstreno > hoyStr)) && !this.esPeliculaPreventa(p.id))
+      .sort((a, b) => (a.fechaEstreno || '').localeCompare(b.fechaEstreno || ''));
   }
 
   /** Solo tiene sentido pedir aviso si la venta todavía no abrió (los empleados y el admin no compran). */
   puedeActivarAlerta(pelicula: Pelicula): boolean {
     const rol = this.authService.usuarioActual()?.rol;
-    return !ventaHabilitada(pelicula) && rol !== 'empleado' && rol !== 'admin';
+    return (pelicula.proximamente || !ventaHabilitada(pelicula)) && rol !== 'empleado' && rol !== 'admin';
+  }
+
+  /** Texto del botón de alerta: las que van a tener preventa hablan de preventa. */
+  textoAlerta(pelicula: Pelicula): string {
+    const evento = pelicula.proximamente || pelicula.preventaActiva ? 'inicie la preventa' : 'abra la venta';
+    return this.alertasActivas().has(pelicula.id) ? `🔔 Te avisamos cuando ${evento}` : `🔕 Avisame cuando ${evento}`;
   }
 
   private async cargarMisAlertas(): Promise<void> {
@@ -467,7 +476,9 @@ export class CarteleraComponent implements OnInit, OnDestroy {
 
   esPeliculaPreventa(peliculaId: string): boolean {
     const p = this.peliculas().find((x) => x.id === peliculaId);
-    // Preventa configurada por el admin: termina sola al llegar a la fecha de fin.
+    // Próximamente todavía no tiene funciones: no está en preventa hasta que se las creen.
+    if (p?.proximamente) return false;
+    // Preventa configurada por el admin: empieza 7 días antes del estreno y termina sola ese día.
     if (p?.preventaActiva) return estaEnPreventa(p);
 
     const hoyStr = this.obtenerFechaLocalKey(new Date());
@@ -476,7 +487,8 @@ export class CarteleraComponent implements OnInit, OnDestroy {
 
   get peliculasFiltradas(): Pelicula[] {
     const hoyStr = this.obtenerFechaLocalKey(new Date());
-    let lista = this.peliculas().filter((p) => p.activa !== false);
+    // Las de Próximamente se muestran solo en su sección, nunca en la cartelera.
+    let lista = this.peliculas().filter((p) => p.activa !== false && !p.proximamente);
 
     if (this.filtroTipo() === 'cartelera') {
       // Si está en preventa, NO está en cartelera
@@ -547,6 +559,11 @@ export class CarteleraComponent implements OnInit, OnDestroy {
     return Array.from(set);
   }
 
+  /** Alguna función de la película todavía no está a la venta (faltan más de 7 días para ella). */
+  get hayFuncionesSinVenta(): boolean {
+    return this.funcionesProgramadasPelicula.some((f) => !ventaFuncionHabilitada(f.inicio));
+  }
+
   get funcionesDePeliculaFiltradas(): Funcion[] {
     let list = this.funcionesProgramadasPelicula;
 
@@ -596,7 +613,8 @@ export class CarteleraComponent implements OnInit, OnDestroy {
     if (pelicula && this.bloqueoPorEdad(pelicula)) return;
     // Una oferta de la lista de espera habilita la compra aunque la venta general no haya abierto.
     const tieneOferta = this.entradasListaEspera()[funcion.id]?.estado === 'ofrecida';
-    if (pelicula && !ventaHabilitada(pelicula) && !tieneOferta) return;
+    // La venta de cada función abre 7 días antes de esa función (y nunca antes que la de la película).
+    if (!ventaFuncionHabilitada(funcion.inicio, pelicula) && !tieneOferta) return;
 
     this.router.navigate(['/sala'], { queryParams: { funcionId: funcion.id, salaId: funcion.salaId } });
   }

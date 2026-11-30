@@ -144,7 +144,7 @@
             [attr.aria-pressed]="alertasActivas().has(pelicula.id)"
             (click)="alternarAlerta(pelicula)"
           >
-            {{ alertasActivas().has(pelicula.id) ? '🔔 Te avisamos cuando abra la venta' : '🔕 Avisame cuando abra la venta' }}
+            {{ textoAlerta(pelicula) }}
           </button>
           @if (mensajeAlerta()[pelicula.id]) {
             <p class="mensaje-alerta-estreno" role="alert">{{ mensajeAlerta()[pelicula.id] }}</p>
@@ -398,8 +398,28 @@
       <!-- Lista de Funciones Filtradas -->
       <div class="sidebar-body">
         <p *ngIf="bloqueoPorEdad(p) as motivo" class="aviso-edad aviso-edad-bloqueo">{{ motivo }}</p>
-        @if (p | ventaPreventa; as avisoVenta) {
+        @if (p.proximamente) {
+          <p class="aviso-edad aviso-preventa">
+            ✨ Próximamente: todavía no hay funciones. Activá la alerta y te avisamos cuando inicie la preventa.
+          </p>
+          @if (puedeActivarAlerta(p)) {
+            <button
+              type="button"
+              class="btn-alerta-estreno"
+              [class.activa]="alertasActivas().has(p.id)"
+              [disabled]="procesandoAlerta() === p.id"
+              [attr.aria-pressed]="alertasActivas().has(p.id)"
+              (click)="alternarAlerta(p)"
+            >
+              {{ textoAlerta(p) }}
+            </button>
+          }
+        } @else if (p | ventaPreventa; as avisoVenta) {
           <p class="aviso-edad aviso-preventa">{{ avisoVenta }}</p>
+        } @else if (hayFuncionesSinVenta) {
+          <p class="aviso-edad aviso-preventa">
+            🗓️ Venta de entradas habilitada 1 semana antes de cada función: las que todavía no están a la venta indican desde qué día se pueden comprar.
+          </p>
         }
 
         <div *ngIf="cargandoFunciones()" class="loading-sidebar">
@@ -416,7 +436,7 @@
           <div
             *ngFor="let fn of funcionesDePeliculaFiltradas"
             class="fn-card-vertical"
-            [class.fn-bloqueada]="bloqueoPorEdad(p) || (p | ventaPreventa)"
+            [class.fn-bloqueada]="bloqueoPorEdad(p) || (p | ventaPreventa) || (fn | ventaFuncion)"
             [class.fn-agotada]="funcionAgotada(fn.id)"
             (click)="!funcionAgotada(fn.id) && irASala(fn)"
           >
@@ -441,10 +461,10 @@
                 *ngIf="!funcionAgotada(fn.id)"
                 type="button"
                 class="btn-comprar-fn"
-                [disabled]="!!bloqueoPorEdad(p) || !!(p | ventaPreventa) || (cargandoFunciones() && !disponibilidadFuncionesCargada())"
+                [disabled]="!!bloqueoPorEdad(p) || !!(p | ventaPreventa) || !!(fn | ventaFuncion) || (cargandoFunciones() && !disponibilidadFuncionesCargada())"
                 (click)="$event.stopPropagation(); irASala(fn)"
               >
-                {{ fn.enPreventa ? '⭐ Compra Anticipada' : '🎟️ Comprar' }}
+                {{ (fn | ventaFuncion) || (fn.enPreventa ? '⭐ Compra Anticipada' : '🎟️ Comprar') }}
               </button>
               <button
                 *ngIf="funcionAgotada(fn.id) && !entradasListaEspera()[fn.id]"
