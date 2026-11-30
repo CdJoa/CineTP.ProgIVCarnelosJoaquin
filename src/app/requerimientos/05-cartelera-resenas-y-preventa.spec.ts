@@ -290,13 +290,31 @@ describe('Cartelera, reseñas y preventa', () => {
         expect(fake.tabla('alertas_estreno')).toHaveLength(0);
       });
 
-      it('solo se ofrece mientras la venta está cerrada, y no al personal del cine', async () => {
+      it('solo se ofrece mientras no haya nada para comprar, y no al personal del cine', async () => {
         const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        const aLaVenta = pelicula({ id: 'venta', fechaEstreno: diaRelativo(2) });
+        cartelera.funciones.set([{ id: 'f', peliculaId: 'venta', inicio: `${diaRelativo(3)}T18:00:00`, precio: 5000, estado: 'programada' }]);
         await loguear({ rol: 'cliente' });
         expect(cartelera.puedeActivarAlerta(futura())).toBe(true);
-        expect(cartelera.puedeActivarAlerta(pelicula({ fechaEstreno: diaRelativo(5) }))).toBe(false);
+        expect(cartelera.puedeActivarAlerta(aLaVenta)).toBe(false);
         await loguear({ rol: 'empleado' });
         expect(cartelera.puedeActivarAlerta(futura())).toBe(false);
+      });
+
+      it('el caso de Avengers: estreno mañana pero funciones en 9 días → se puede suscribir', async () => {
+        const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+        const avengers = pelicula({ id: 'avengers', fechaEstreno: diaRelativo(1) });
+        cartelera.funciones.set([
+          { id: 'f9', peliculaId: 'avengers', inicio: `${diaRelativo(9)}T10:00:00`, precio: 5000, estado: 'programada' },
+          { id: 'f10', peliculaId: 'avengers', inicio: `${diaRelativo(10)}T14:00:00`, precio: 5000, estado: 'programada' },
+        ]);
+        await loguear({ rol: 'cliente' });
+        expect(cartelera.tieneFuncionesALaVenta(avengers)).toBe(false);
+        expect(cartelera.puedeActivarAlerta(avengers)).toBe(true);
+        expect(cartelera.textoAlerta(avengers)).toBe('🔕 Avisame cuando abra la venta');
+        // Cuando entra una función dentro de los 7 días, el botón desaparece: ya se puede comprar.
+        cartelera.funciones.update((lista) => [...lista, { id: 'f3', peliculaId: 'avengers', inicio: `${diaRelativo(3)}T10:00:00`, precio: 5000, estado: 'programada' }]);
+        expect(cartelera.puedeActivarAlerta(avengers)).toBe(false);
       });
 
       it('al iniciar sesión se procesan los avisos pendientes en el servidor', async () => {

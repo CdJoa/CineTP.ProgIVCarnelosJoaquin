@@ -14,6 +14,7 @@ import { Auth } from '../../../servicios/auth';
 import { SalaService } from '../../../servicios/sala';
 import { EntradaListaEspera, ListaEsperaService } from '../../../servicios/lista-espera';
 import { AlertasEstrenoService } from '../../../servicios/alertas-estreno';
+import { NotificacionesService } from '../../../servicios/notificaciones';
 import { CartaPelicula } from '../carta-pelicula/carta-pelicula';
 import { RatingEstrellas } from '../rating-estrellas/rating-estrellas';
 import { InsertarComentarioDirective } from '../../../directivas/insertar-comentario.directive';
@@ -47,6 +48,7 @@ export class CarteleraComponent implements OnInit, OnDestroy {
   private salaService = inject(SalaService);
   private listaEsperaService = inject(ListaEsperaService);
   private alertasEstreno = inject(AlertasEstrenoService);
+  private notificacionesService = inject(NotificacionesService);
 
   // Alertas de "Próximamente": películas para las que el usuario pidió aviso de apertura de venta
   alertasActivas = signal<Set<string>>(new Set());
@@ -343,6 +345,8 @@ export class CarteleraComponent implements OnInit, OnDestroy {
       return;
     }
 
+    // Pide permiso para avisarle con una notificación del sistema cuando se libere una butaca.
+    void this.notificacionesService.pedirPermisoSistema();
     this.uniendoListaEspera.set(funcion.id);
     this.mensajeListaEspera.update((actual) => ({ ...actual, [funcion.id]: '' }));
     try {
@@ -418,10 +422,25 @@ export class CarteleraComponent implements OnInit, OnDestroy {
       .sort((a, b) => (a.fechaEstreno || '').localeCompare(b.fechaEstreno || ''));
   }
 
-  /** Solo tiene sentido pedir aviso si la venta todavía no abrió (los empleados y el admin no compran). */
+  /**
+   * Alguna función de la película ya se puede comprar. No alcanza con que la película haya
+   * abierto la venta: cada función se vende recién 7 días antes de su fecha.
+   */
+  tieneFuncionesALaVenta(pelicula: Pelicula): boolean {
+    const ahora = Date.now();
+    return this.funciones().some((f) =>
+      f.peliculaId === pelicula.id &&
+      f.estado === 'programada' &&
+      new Date(f.inicio).getTime() > ahora &&
+      ventaFuncionHabilitada(f.inicio, pelicula)
+    );
+  }
+
+  /** Solo tiene sentido pedir aviso mientras no haya nada para comprar (los empleados y el admin no compran). */
   puedeActivarAlerta(pelicula: Pelicula): boolean {
     const rol = this.authService.usuarioActual()?.rol;
-    return (pelicula.proximamente || !ventaHabilitada(pelicula)) && rol !== 'empleado' && rol !== 'admin';
+    const sinVenta = pelicula.proximamente || !ventaHabilitada(pelicula) || !this.tieneFuncionesALaVenta(pelicula);
+    return sinVenta && rol !== 'empleado' && rol !== 'admin';
   }
 
   /** Texto del botón de alerta: las que van a tener preventa hablan de preventa. */
@@ -450,6 +469,8 @@ export class CarteleraComponent implements OnInit, OnDestroy {
     }
 
     const activa = this.alertasActivas().has(pelicula.id);
+    // Al activar la alerta, pide permiso para avisarle con una notificación del sistema.
+    if (!activa) void this.notificacionesService.pedirPermisoSistema();
     this.procesandoAlerta.set(pelicula.id);
     this.mensajeAlerta.update((actual) => ({ ...actual, [pelicula.id]: '' }));
     try {

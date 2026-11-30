@@ -286,6 +286,83 @@ describe('Recuperatorio', () => {
     });
   });
 
+  describe('3. Aviso al primero de la fila con notificación del sistema', () => {
+    class NotificacionFalsa {
+      static permission: NotificationPermission = 'granted';
+      static requestPermission = vi.fn(async () => NotificacionFalsa.permission);
+      static creadas: { titulo: string; opciones: any; instancia: NotificacionFalsa }[] = [];
+      onclick: (() => void) | null = null;
+      close = vi.fn();
+      constructor(titulo: string, opciones: any) {
+        NotificacionFalsa.creadas.push({ titulo, opciones, instancia: this });
+      }
+    }
+
+    const aviso = (id: string, tipo: string, metadata: Record<string, unknown> = {}) => ({
+      id, usuarioId: 'u-1', titulo: `Aviso ${id}`, mensaje: 'Tenés 15 minutos', tipo, leida: false, metadata, creadoEn: '',
+    });
+
+    beforeEach(() => {
+      NotificacionFalsa.permission = 'granted';
+      NotificacionFalsa.creadas = [];
+      NotificacionFalsa.requestPermission.mockClear();
+      vi.stubGlobal('Notification', NotificacionFalsa);
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('la oferta de la lista de espera sale como notificación del sistema y lleva a comprar', async () => {
+      const servicio = TestBed.inject(NotificacionesService);
+      servicio.detectarNuevos([aviso('n1', 'lista_espera', { funcion_id: 'f1' })]);
+      await vaciarPromesas();
+      expect(NotificacionFalsa.creadas).toHaveLength(1);
+      const { titulo, opciones } = NotificacionFalsa.creadas[0];
+      expect(titulo).toBe('Aviso n1');
+      expect(opciones).toMatchObject({ body: 'Tenés 15 minutos', requireInteraction: true });
+      // Con el service worker de la PWA, Angular abre esta URL al tocar la notificación.
+      expect(opciones.data.onActionClick.default).toEqual({ operation: 'navigateLastFocusedOrOpen', url: '/sala?funcionId=f1' });
+    });
+
+    it('al tocarla (sin service worker) abre la pantalla de compra', async () => {
+      const navegar = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
+      vi.spyOn(window, 'focus').mockImplementation(() => undefined);
+      TestBed.inject(NotificacionesService).detectarNuevos([aviso('n1', 'lista_espera', { funcion_id: 'f1' })]);
+      await vaciarPromesas();
+      NotificacionFalsa.creadas[0].instancia.onclick!();
+      expect(navegar).toHaveBeenCalledWith('/sala?funcionId=f1');
+    });
+
+    it('al entrar a la app solo notifica ofertas pendientes; después, todo lo nuevo, y una sola vez', async () => {
+      const servicio = TestBed.inject(NotificacionesService);
+      servicio.detectarNuevos([aviso('viejo', 'info'), aviso('oferta', 'lista_espera', { funcion_id: 'f1' })]);
+      servicio.detectarNuevos([aviso('viejo', 'info'), aviso('oferta', 'lista_espera'), aviso('nuevo', 'alerta_estreno', { pelicula_id: 'p1' })]);
+      await vaciarPromesas();
+      expect(NotificacionFalsa.creadas.map((c) => c.titulo)).toEqual(['Aviso oferta', 'Aviso nuevo']);
+      expect(NotificacionFalsa.creadas[1].opciones.data.onActionClick.default.url).toBe('/home?reubicar=p1');
+    });
+
+    it('sin permiso no muestra nada (el aviso igual queda en Avisos)', async () => {
+      NotificacionFalsa.permission = 'denied';
+      TestBed.inject(NotificacionesService).detectarNuevos([aviso('n1', 'lista_espera')]);
+      await vaciarPromesas();
+      expect(NotificacionFalsa.creadas).toHaveLength(0);
+    });
+
+    it('al anotarse en la lista de espera pide permiso para notificar', async () => {
+      NotificacionFalsa.permission = 'default';
+      await loguear({ rol: 'cliente' });
+      fake.rpcs['unirse_lista_espera'] = () => ({ id: 'le', estado: 'espera', posicion: 1 });
+      const cartelera = TestBed.runInInjectionContext(() => new CarteleraComponent());
+      await cartelera.anotarseListaEspera({ id: 'f1', peliculaId: 'p', inicio: '', precio: 1, estado: 'programada' });
+      expect(NotificacionFalsa.requestPermission).toHaveBeenCalled();
+    });
+
+    it('si ya lo había rechazado, no lo vuelve a pedir', async () => {
+      NotificacionFalsa.permission = 'denied';
+      expect(await TestBed.inject(NotificacionesService).pedirPermisoSistema()).toBe(false);
+      expect(NotificacionFalsa.requestPermission).not.toHaveBeenCalled();
+    });
+  });
+
   describe('4. Suspender una función desde el admin (cuadro de confirmación propio)', () => {
     const futura: Funcion = {
       id: 'f9', peliculaId: 'p1', salaId: 's1', inicio: `${diaRelativo(9)}T10:00:00`, precio: 5000, estado: 'programada',

@@ -49,6 +49,7 @@ export class Navbar implements OnDestroy {
           this.canalNotificaciones = undefined;
         }
         this.notificaciones.set([]);
+        this.notificacionesService.reiniciarVistos();
       }
     });
   }
@@ -62,7 +63,10 @@ export class Navbar implements OnDestroy {
   private async cargarNotificaciones(usuarioId: string): Promise<void> {
     try {
       await this.authService.recargarSaldo();
-      this.notificaciones.set(await this.notificacionesService.obtenerMisNotificaciones(usuarioId));
+      const lista = await this.notificacionesService.obtenerMisNotificaciones(usuarioId);
+      this.notificaciones.set(lista);
+      // Lo nuevo (ej: la oferta de la lista de espera) sale además como notificación del sistema.
+      this.notificacionesService.detectarNuevos(lista);
     } catch {
       this.notificaciones.set([]);
     }
