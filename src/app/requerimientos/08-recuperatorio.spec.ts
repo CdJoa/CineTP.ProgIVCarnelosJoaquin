@@ -20,6 +20,9 @@ import { Pelicula } from '../models/pelicula';
 import { AdministrarPropuestasComponent } from '../componentes/admin/administrar-propuestas/administrar-propuestas';
 import { CarteleraComponent } from '../componentes/pelicula/cartelera/cartelera';
 import { MapaSalaComponent } from '../componentes/sala/mapa-sala/mapa-sala';
+import { AdministrarFunciones } from '../componentes/admin/administrar-funciones/administrar-funciones';
+import { DialogoConfirmacion } from '../componentes/compartidos/dialogo-confirmacion/dialogo-confirmacion';
+import { ConfirmacionService } from '../servicios/confirmacion';
 import { adminAccessGuard, adminSectionGuard } from '../guards/admin-access-guard';
 import { configurarTestBed, diaRelativo, loguear, SupabaseFake, usuarioDePrueba, vaciarPromesas } from '../../testing/supabase-fake';
 
@@ -93,7 +96,7 @@ describe('Recuperatorio', () => {
 
     it('al rechazar, queda rechazada', async () => {
       await TestBed.inject(PropuestasService).crearPropuesta(datos, usuarioDePrueba());
-      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      vi.spyOn(TestBed.inject(ConfirmacionService), 'preguntar').mockResolvedValue(true);
       const admin = TestBed.runInInjectionContext(() => new AdministrarPropuestasComponent());
       await admin.cargarPropuestas();
       await admin.rechazarPropuesta(admin.propuestas()[0]);
@@ -280,6 +283,61 @@ describe('Recuperatorio', () => {
         expect(sala.errorCompra()).toMatch(/1 semana antes del estreno/);
         expect(sala.funcion()).toBeNull();
       });
+    });
+  });
+
+  describe('4. Suspender una función desde el admin (cuadro de confirmación propio)', () => {
+    const futura: Funcion = {
+      id: 'f9', peliculaId: 'p1', salaId: 's1', inicio: `${diaRelativo(9)}T10:00:00`, precio: 5000, estado: 'programada',
+      peliculaTitulo: 'Avengers Doomsday', salaNombre: 'Sala 1',
+    };
+
+    function montarAdmin() {
+      const fixture = TestBed.createComponent(DialogoConfirmacion);
+      const admin = TestBed.runInInjectionContext(() => new AdministrarFunciones());
+      admin.items.set([futura]);
+      return { fixture, admin };
+    }
+
+    it('aunque el navegador bloquee los diálogos, se muestra el cuadro de la app', async () => {
+      vi.spyOn(window, 'confirm').mockReturnValue(false); // Firefox con diálogos bloqueados
+      fake.rpcs['cancelar_funcion'] = () => ({ compras_canceladas: 0, usuarios_notificados: 0, credito_total: 0 });
+      await loguear({ rol: 'admin' });
+      const { fixture, admin } = montarAdmin();
+
+      const pendiente = admin.cambiarEstado(futura, 'cancelada');
+      await vaciarPromesas();
+      fixture.detectChanges();
+      const dialogo = fixture.nativeElement.querySelector('[role="alertdialog"]') as HTMLElement;
+      expect(dialogo.textContent).toMatch(/Avengers Doomsday/);
+
+      (dialogo.querySelector('.dialogo-btn.peligro') as HTMLButtonElement).click();
+      await pendiente;
+      expect(fake.llamadas('cancelar_funcion')).toHaveLength(1);
+      expect(admin.items()[0].estado).toBe('cancelada');
+      expect(window.confirm).not.toHaveBeenCalled();
+    });
+
+    it('tocar "Volver" no cancela nada', async () => {
+      fake.rpcs['cancelar_funcion'] = () => ({});
+      const { fixture, admin } = montarAdmin();
+      const pendiente = admin.cambiarEstado(futura, 'cancelada');
+      await vaciarPromesas();
+      fixture.detectChanges();
+      (fixture.nativeElement.querySelector('.dialogo-btn.secundario') as HTMLButtonElement).click();
+      await pendiente;
+      expect(fake.llamadas('cancelar_funcion')).toHaveLength(0);
+      expect(admin.items()[0].estado).toBe('programada');
+    });
+
+    it('Escape también cierra el cuadro sin confirmar', async () => {
+      const confirmacion = TestBed.inject(ConfirmacionService);
+      const { fixture } = montarAdmin();
+      const respuesta = confirmacion.preguntar('¿Seguro?');
+      fixture.detectChanges();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      expect(await respuesta).toBe(false);
+      expect(confirmacion.pregunta()).toBeNull();
     });
   });
 

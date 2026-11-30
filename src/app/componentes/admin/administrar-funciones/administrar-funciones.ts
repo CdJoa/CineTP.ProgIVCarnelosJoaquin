@@ -9,6 +9,7 @@ import { FuncionesService } from '../../../servicios/funciones';
 import { PeliculasService } from '../../../servicios/peliculas';
 import { SalaService } from '../../../servicios/sala';
 import { ListaEsperaService } from '../../../servicios/lista-espera';
+import { ConfirmacionService } from '../../../servicios/confirmacion';
 import { AdministrarBase } from '../administrar-base';
 import {
   aplicarPorcentaje,
@@ -38,6 +39,7 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
   private peliculasService = inject(PeliculasService);
   private salaService = inject(SalaService);
   private listaEsperaService = inject(ListaEsperaService);
+  private confirmacion = inject(ConfirmacionService);
 
   readonly formatosList = FORMATOS_FUNCION;
   readonly idiomasList = IDIOMAS_FUNCION;
@@ -82,8 +84,9 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
   async simularSalaLlena(): Promise<void> {
     const funcion = this.funcionAsientosDemo();
     if (!funcion || this.procesandoAsientosDemo()) return;
-    const confirmado = confirm(
-      'Esto ocupará las butacas disponibles en modo DEMO. No crea compras ni ingresos. ¿Continuar?'
+    const confirmado = await this.confirmacion.preguntar(
+      'Esto ocupará las butacas disponibles en modo DEMO. No crea compras ni ingresos. ¿Continuar?',
+      { titulo: 'Simular sala llena', textoAceptar: 'Simular' }
     );
     if (!confirmado) return;
 
@@ -113,7 +116,11 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
       return;
     }
     const tipo = this.tipoAsientoDemo();
-    if (!confirm(`¿Liberar hasta ${cantidad} butacas demo de tipo ${tipo}?`)) return;
+    const liberar = await this.confirmacion.preguntar(`¿Liberar hasta ${cantidad} butacas demo de tipo ${tipo}?`, {
+      titulo: 'Liberar butacas demo',
+      textoAceptar: 'Liberar',
+    });
+    if (!liberar) return;
 
     this.procesandoAsientosDemo.set(true);
     this.errorAsientosDemo.set('');
@@ -398,10 +405,7 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
       if (this.yaComenzo(funcionActual)) {
         throw new Error('Esta función ya comenzó: no se puede suspender ni acreditar a los compradores.');
       }
-      const confirmar = confirm(
-        `Se cancelará toda la función de "${funcionActual.peliculaTitulo}". Las compras confirmadas recibirán crédito por el total abonado (incluido Candy), se liberarán las butacas y se notificará a los compradores. ¿Continuar?`
-      );
-      if (!confirmar) throw new Error('Cancelación no confirmada.');
+      if (!(await this.confirmarSuspension(funcionActual))) throw new Error('Cancelación no confirmada.');
       const resultado = await this.funcionesService.cancelarFuncionPorAdmin(funcionActual);
       this.mensajeExito.set(
         `Función cancelada. ${resultado.comprasCanceladas} compras canceladas, ${resultado.usuariosNotificados} compradores notificados y $${resultado.creditoTotal} acreditados.`
@@ -565,6 +569,16 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
     }
   }
 
+  /** Pide confirmación antes de suspender una función completa (acredita y notifica a todos). */
+  private confirmarSuspension(funcion: Funcion): Promise<boolean> {
+    return this.confirmacion.preguntar(
+      `Se cancelará toda la función de "${funcion.peliculaTitulo}" (${this.formatearFechaHora(funcion.inicio)}). ` +
+        'Las compras confirmadas recibirán crédito por el total abonado (incluido Candy), se liberarán las butacas ' +
+        'y se notificará a los compradores. Esta acción no se puede deshacer.',
+      { titulo: 'Suspender función', textoAceptar: 'Suspender y acreditar', textoCancelar: 'Volver', peligro: true }
+    );
+  }
+
   /** La función ya arrancó: no se puede suspender ni acreditar (el público ya entró o no fue). */
   yaComenzo(funcion: Funcion): boolean {
     return new Date(funcion.inicio).getTime() <= Date.now();
@@ -593,10 +607,7 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
       this.guardando.set(true);
       let actualizada: Funcion;
       if (nuevoEstado === 'cancelada') {
-        const confirmar = confirm(
-          `Se cancelará toda la función de "${funcion.peliculaTitulo}". Las compras confirmadas recibirán crédito por el total abonado (incluido Candy), se liberarán las butacas y se notificará a los compradores. ¿Continuar?`
-        );
-        if (!confirmar) return;
+        if (!(await this.confirmarSuspension(funcion))) return;
         const resultado = await this.funcionesService.cancelarFuncionPorAdmin(funcion);
         this.mensajeExito.set(
           `Función cancelada. ${resultado.comprasCanceladas} compras canceladas, ${resultado.usuariosNotificados} compradores notificados y $${resultado.creditoTotal} acreditados.`
@@ -633,8 +644,9 @@ export class AdministrarFunciones extends AdministrarBase<Funcion> {
       this.mensajeError.set('No se puede borrar una función programada. Cancélala primero para acreditar a sus compradores.');
       return;
     }
-    const confirmacion = confirm(
-      `¿Estás seguro de que deseas borrar la función de "${funcion.peliculaTitulo}" (${this.formatearFechaHora(funcion.inicio)})?`
+    const confirmacion = await this.confirmacion.preguntar(
+      `¿Estás seguro de que deseas borrar la función de "${funcion.peliculaTitulo}" (${this.formatearFechaHora(funcion.inicio)})?`,
+      { titulo: 'Borrar función', textoAceptar: 'Borrar', peligro: true }
     );
     if (!confirmacion) return;
 

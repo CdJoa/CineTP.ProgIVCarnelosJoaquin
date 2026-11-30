@@ -2,6 +2,7 @@ import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { Router } from '@angular/router';
 import { PropuestasService } from '../../../servicios/propuestas';
+import { ConfirmacionService } from '../../../servicios/confirmacion';
 import { PropuestaPelicula, EstadoPropuesta } from '../../../models/propuesta';
 
 @Component({
@@ -14,6 +15,7 @@ import { PropuestaPelicula, EstadoPropuesta } from '../../../models/propuesta';
 export class AdministrarPropuestasComponent implements OnInit {
   private propuestasService = inject(PropuestasService);
   private router = inject(Router);
+  private confirmacion = inject(ConfirmacionService);
 
   propuestas = signal<PropuestaPelicula[]>([]);
   cargando = signal<boolean>(true);
@@ -57,9 +59,11 @@ export class AdministrarPropuestasComponent implements OnInit {
   }
 
   async rechazarPropuesta(propuesta: PropuestaPelicula): Promise<void> {
-    if (!confirm(`¿Rechazar la propuesta "${propuesta.titulo}" enviada por ${propuesta.usuarioNombre}?`)) {
-      return;
-    }
+    const rechazar = await this.confirmacion.preguntar(
+      `¿Rechazar la propuesta "${propuesta.titulo}" enviada por ${propuesta.usuarioNombre}?`,
+      { titulo: 'Rechazar propuesta', textoAceptar: 'Rechazar', peligro: true }
+    );
+    if (!rechazar) return;
 
     this.procesandoId.set(propuesta.id);
     this.mensajeError.set(null);

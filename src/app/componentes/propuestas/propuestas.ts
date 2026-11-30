@@ -4,6 +4,7 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { RouterLink } from '@angular/router';
 import { Auth } from '../../servicios/auth';
 import { PropuestasService } from '../../servicios/propuestas';
+import { ConfirmacionService } from '../../servicios/confirmacion';
 import { PropuestaPelicula } from '../../models/propuesta';
 
 @Component({
@@ -17,6 +18,7 @@ export class PropuestasComponent implements OnInit {
   private fb = inject(FormBuilder);
   private authService = inject(Auth);
   private propuestasService = inject(PropuestasService);
+  private confirmacion = inject(ConfirmacionService);
 
   propuestaForm: FormGroup = this.fb.group({
     titulo: ['', [Validators.required, Validators.minLength(2), Validators.maxLength(100)]],
@@ -117,9 +119,11 @@ export class PropuestasComponent implements OnInit {
     const prop = this.propuestaActiva();
     if (!prop || prop.estado !== 'pendiente') return;
 
-    if (!confirm('¿Seguro que deseas cancelar esta propuesta? Podrás redactar una nueva a continuación.')) {
-      return;
-    }
+    const cancelar = await this.confirmacion.preguntar(
+      '¿Seguro que deseas cancelar esta propuesta? Podrás redactar una nueva a continuación.',
+      { titulo: 'Cancelar propuesta', textoAceptar: 'Cancelar propuesta', textoCancelar: 'Volver', peligro: true }
+    );
+    if (!cancelar) return;
 
     this.cancelando.set(true);
     this.mensajeError.set(null);

@@ -1,0 +1,23 @@
+@if (confirmacion.pregunta(); as p) {
+  <div class="dialogo-fondo" (click)="confirmacion.responder(false)">
+    <div
+      class="dialogo"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="dialogo-titulo"
+      aria-describedby="dialogo-mensaje"
+      (click)="$event.stopPropagation()"
+    >
+      <h2 id="dialogo-titulo" class="dialogo-titulo">{{ p.titulo }}</h2>
+      <p id="dialogo-mensaje" class="dialogo-mensaje">{{ p.mensaje }}</p>
+      <div class="dialogo-acciones">
+        <button #botonCancelar type="button" class="dialogo-btn secundario" (click)="confirmacion.responder(false)">
+          {{ p.textoCancelar }}
+        </button>
+        <button type="button" class="dialogo-btn" [class.peligro]="p.peligro" (click)="confirmacion.responder(true)">
+          {{ p.textoAceptar }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
